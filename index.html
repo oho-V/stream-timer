@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配信タイマーメーカー｜OBS用カウントダウン・時計・カウンターを無料で作成</title>
+<meta name="description" content="OBSのブラウザソースに貼るだけ。配信開始までのカウントダウン、経過時間、時計、目標カウンターを無料で作れます。フォント・グラデーション・自分のアイコンで、あなただけのデザインに。">
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --text: #1f2330; --muted: #646b7d;
+    --line: #dfe2ea; --accent: #5b5bd6; --accent-text: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    line-height: 1.6;
+  }
+  header { padding: 28px 20px 8px; text-align: center; }
+  header h1 { margin: 0 0 4px; font-size: 26px; }
+  header p { margin: 0; color: var(--muted); }
+  main {
+    max-width: 1080px; margin: 0 auto; padding: 20px;
+    display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start;
+  }
+  @media (max-width: 840px) { main { grid-template-columns: 1fr; } .sticky { position: static !important; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .card + .card { margin-top: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .card h2 small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=url], input[type=number], input[type=time], select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    font-size: 15px; background: #fff; color: var(--text); font-family: inherit;
+  }
+  input[type=color] { width: 48px; height: 34px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: #fff; }
+  input:disabled { opacity: 0.4; }
+  .row { display: flex; gap: 12px; align-items: flex-end; }
+  .row > div { flex: 1; min-width: 0; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  .check label { margin: 0; color: var(--text); font-size: 14px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .modes button, .themes button {
+    padding: 9px 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    font-size: 14px; cursor: pointer; color: var(--text); font-family: inherit;
+  }
+  .modes button.wide { grid-column: span 2; }
+  .modes button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .themes button { padding: 6px 2px; font-size: 12px; font-weight: 700; }
+  .themes button span { display: block; font-size: 15px; line-height: 1.4; border-radius: 4px; margin-bottom: 2px; }
+  .dice {
+    width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 10px; cursor: pointer;
+    font-size: 16px; font-weight: 700; color: #fff; font-family: inherit;
+    background: linear-gradient(90deg, #ff6aa2, #8a6bff, #3fc5ff);
+  }
+  .dice:active { transform: scale(0.98); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chips button {
+    border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px;
+    font-size: 14px; cursor: pointer; font-family: inherit;
+  }
+  .sticky { position: sticky; top: 12px; }
+  .preview {
+    height: 280px; border-radius: 10px; border: 1px solid var(--line); overflow: hidden;
+    background-color: #2b2f3a;
+    background-image: linear-gradient(45deg, #343946 25%, transparent 25%), linear-gradient(-45deg, #343946 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #343946 75%), linear-gradient(-45deg, transparent 75%, #343946 75%);
+    background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+  }
+  .preview iframe { width: 100%; height: 100%; border: 0; background: transparent; }
+  .url { display: flex; gap: 8px; margin-top: 14px; }
+  .url input { flex: 1; font-family: Consolas, monospace; font-size: 13px; }
+  .btn {
+    padding: 8px 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-text);
+    font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: inherit;
+  }
+  .btn.sub { background: #eceef5; color: var(--text); font-weight: 400; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .hint:empty { display: none; }
+  .note { font-size: 13px; background: #f1f1fd; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  .small { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  ol { padding-left: 20px; margin: 0; }
+  li { margin-bottom: 4px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 24px; }
+  .hidden { display: none !important; }
+  kbd { background: #eceef5; border-radius: 4px; padding: 0 5px; font-family: inherit; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>配信タイマーメーカー</h1>
+  <p>OBSに貼るだけ。フォント・色・飾り・自分のアイコンで、あなただけのタイマーを無料で作れます。</p>
+</header>
+
+<main>
+  <div>
+    <section class="card">
+      <h2>1. 種類を選ぶ</h2>
+      <div class="modes" id="modes">
+        <button data-mode="countdown" class="on">カウントダウン</button>
+        <button data-mode="until">指定時刻まで</button>
+        <button data-mode="stopwatch">経過時間</button>
+        <button data-mode="clock">現在時刻</button>
+        <button data-mode="counter" class="wide">カウンター（目標・回数）</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. デザインの土台を選ぶ</h2>
+      <div class="themes" id="themes"></div>
+      <button class="dice" id="dice" type="button">🎲 おまかせで世界にひとつのデザイン</button>
+      <div class="small">押すたびに、色・フォント・形・動きの組み合わせが変わります。気に入るまで何回でもどうぞ。</div>
+    </section>
+
+    <section class="card">
+      <h2>3. 中身を決める</h2>
+      <div data-for="countdown">
+        <label for="min">時間（分）</label>
+        <input type="number" id="min" value="5" min="0" step="1">
+      </div>
+      <div data-for="until">
+        <label for="at">目標の時刻</label>
+        <input type="time" id="at" value="21:00">
+      </div>
+      <div data-for="counter">
+        <div class="row">
+          <div>
+            <label for="goal">目標の数（0なら目標なし）</label>
+            <input type="number" id="goal" value="10" min="0">
+          </div>
+          <div>
+            <label for="start">はじめの数</label>
+            <input type="number" id="start" value="0">
+          </div>
+        </div>
+        <label for="cid">カウンター番号（2つ以上使うときは別の番号に）</label>
+        <input type="text" id="cid" value="1" maxlength="20">
+      </div>
+      <label for="label">上に出す文字（空でもOK）</label>
+      <input type="text" id="label" value="配信開始まで" maxlength="40">
+      <div data-for="countdown until">
+        <label for="end">終わったときの文字（空なら 00:00 のまま）</label>
+        <input type="text" id="end" value="まもなく開始！" maxlength="40">
+      </div>
+      <div data-for="countdown until stopwatch clock">
+        <label for="tf">時間の書き方</label>
+        <select id="tf">
+          <option value="colon">05:00</option>
+          <option value="jp">5分00秒</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. 自分らしさを出す <small>ここで差がつきます</small></h2>
+
+      <label for="font">フォント</label>
+      <select id="font">
+        <optgroup label="基本">
+          <option value="sans">ゴシック</option>
+          <option value="round">丸ゴシック</option>
+          <option value="serif">明朝</option>
+          <option value="mono">等幅</option>
+        </optgroup>
+        <optgroup label="個性派（Google Fonts・無料）">
+          <option value="dela">デラゴシック（極太でインパクト）</option>
+          <option value="rocknroll">ロックンロール（元気・ポップ）</option>
+          <option value="reggae">レゲエ（筆っぽい力強さ）</option>
+          <option value="dot">ドットゴシック（レトロゲーム風）</option>
+          <option value="hachi">はちまるポップ（手書きでかわいい）</option>
+          <option value="yusei">油性マジック（ラフな手書き）</option>
+          <option value="train">トレイン（線が特徴的）</option>
+          <option value="kaisei">解星デコール（上品・お嬢様）</option>
+          <option value="zenmaru">Zen丸ゴシック（やさしい）</option>
+          <option value="mplus">M PLUS丸ゴ 極太（ころっと）</option>
+        </optgroup>
+      </select>
+
+      <div class="row">
+        <div>
+          <label for="size">文字の大きさ</label>
+          <input type="number" id="size" value="72" min="10" max="400">
+        </div>
+        <div>
+          <label for="fx">文字の効果</label>
+          <select id="fx">
+            <option value="outline">フチ</option>
+            <option value="glow">光る（ネオン）</option>
+            <option value="none">なし</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div><label for="color">文字色</label><input type="color" id="color" value="#ffffff"></div>
+        <div><label for="c2">2色目</label><input type="color" id="c2" value="#ffd1f0"></div>
+        <div><label for="oc">フチ・光の色</label><input type="color" id="oc" value="#000000"></div>
+      </div>
+      <div class="check"><input type="checkbox" id="grad"><label for="grad">2色のグラデーションにする</label></div>
+
+      <label>数字の前後の飾り</label>
+      <div class="row">
+        <div><input type="text" id="pre" placeholder="前（例：⏰）" maxlength="10" aria-label="前の飾り"></div>
+        <div><input type="text" id="suf" placeholder="後ろ（例：✨）" maxlength="10" aria-label="後ろの飾り"></div>
+      </div>
+      <div class="chips" id="chips"></div>
+
+      <label for="img">自分のアイコン・ロゴ画像のURL（なくてもOK）</label>
+      <input type="url" id="img" placeholder="https://～.png">
+      <div class="small">自分で描いた・権利を持っている画像だけを使ってください。Xのアイコン画像を右クリック→「画像アドレスをコピー」でも使えます。</div>
+      <div class="row">
+        <div>
+          <label for="imgpos">画像の位置</label>
+          <select id="imgpos">
+            <option value="left">左</option>
+            <option value="right">右</option>
+            <option value="top">上</option>
+          </select>
+        </div>
+        <div>
+          <label for="imgsize">画像の大きさ</label>
+          <select id="imgsize">
+            <option value="0.8">小</option>
+            <option value="1.3">中</option>
+            <option value="2">大</option>
+            <option value="3">特大</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="shape">箱の形</label>
+          <select id="shape">
+            <option value="round">角丸</option>
+            <option value="pill">カプセル</option>
+            <option value="square">四角</option>
+          </select>
+        </div>
+        <div>
+          <label for="frame">枠線</label>
+          <select id="frame">
+            <option value="none">なし</option>
+            <option value="solid">線</option>
+            <option value="dashed">点線</option>
+            <option value="double">二重線</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label for="bgc">背景色</label><input type="color" id="bgc" value="#000000"></div>
+        <div style="flex:3"><div class="check"><input type="checkbox" id="bgon"><label for="bgon">背景を塗る（オフなら透明）</label></div></div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="move">いつもの動き</label>
+          <select id="move">
+            <option value="none">なし</option>
+            <option value="float">ふわふわ</option>
+            <option value="swing">ゆらゆら</option>
+            <option value="bounce">ぴょんぴょん</option>
+            <option value="breath">ほんのり明滅</option>
+          </select>
+        </div>
+        <div data-for="countdown until counter">
+          <label for="anim">終わったときの動き</label>
+          <select id="anim">
+            <option value="none">なし</option>
+            <option value="blink">点滅</option>
+            <option value="pulse">ドクドク</option>
+          </select>
+        </div>
+      </div>
+      <div class="check" data-for="countdown until counter"><input type="checkbox" id="bar"><label for="bar">進み具合のバーを表示</label></div>
+
+      <div style="margin-top:16px"><button class="btn sub" id="reset" type="button">設定を最初に戻す</button></div>
+    </section>
+  </div>
+
+  <div class="sticky">
+    <section class="card">
+      <h2>5. プレビュー</h2>
+      <div class="preview"><iframe id="frame-view" title="プレビュー"></iframe></div>
+      <div class="url">
+        <input type="text" id="url" readonly aria-label="OBSに貼るURL">
+        <button class="btn" id="copy" type="button">URLをコピー</button>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="note" data-for="counter">
+        カウンターはプレビューをクリックすると試せます。<br>
+        <b>左クリック</b>で＋1、<b>右クリック</b>で−1、<kbd>↑</kbd><kbd>↓</kbd>キーでも増減、<kbd>R</kbd>キーでリセット。
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>OBSでの使い方</h2>
+      <ol>
+        <li>上の「URLをコピー」を押す</li>
+        <li>OBSの「ソース」で ＋ →「ブラウザ」を選ぶ</li>
+        <li>URL欄に貼り付け、幅 800・高さ 300 くらいにしてOK</li>
+        <li>カウントダウンと経過時間は、ソースが読み込まれた時点からスタートします。やり直すときはソースのプロパティで「現在のページを再読み込み」を押してください</li>
+        <li><b>カウンター</b>：ソースを右クリック →「対話」を開き、その画面をクリックして数を変えます。数はOBSを閉じても残ります</li>
+      </ol>
+    </section>
+  </div>
+</main>
+
+<footer>
+  登録不要・完全無料。設定はURLとこのブラウザの中に保存されるだけで、運営者には送信されません。<br>
+  個性派フォントは Google Fonts から読み込みます。
+</footer>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const base = new URL('widget.html', location.href).href;
+  const STORE = 'stm-settings-v2';
+  const FIELDS = ['min', 'at', 'goal', 'start', 'cid', 'label', 'end', 'tf', 'size', 'font', 'fx', 'anim',
+    'color', 'c2', 'grad', 'oc', 'bgc', 'bgon', 'bar', 'pre', 'suf', 'img', 'imgpos', 'imgsize', 'shape', 'frame', 'move'];
+  const LOOK = ['color', 'c2', 'grad', 'oc', 'font', 'fx', 'bgc', 'bgon', 'shape', 'frame', 'move'];
+
+  const THEMES = [
+    { name: 'シンプル', color: '#ffffff', c2: '#ffffff', grad: false, oc: '#000000', font: 'sans',     fx: 'outline', bgon: false, bgc: '#000000', shape: 'round',  frame: 'none',   move: 'none' },
+    { name: 'ポップ',   color: '#ffe14d', c2: '#ff8a3d', grad: true,  oc: '#ff4fa3', font: 'rocknroll', fx: 'outline', bgon: false, bgc: '#000000', shape: 'pill',   frame: 'none',   move: 'bounce' },
+    { name: 'ネオン',   color: '#ffffff', c2: '#ffffff', grad: false, oc: '#00e5ff', font: 'sans',     fx: 'glow',    bgon: false, bgc: '#000000', shape: 'round',  frame: 'none',   move: 'breath' },
+    { name: '和風',     color: '#f4ecd8', c2: '#f4ecd8', grad: false, oc: '#7a2e1a', font: 'serif',    fx: 'outline', bgon: true,  bgc: '#2b1d14', shape: 'square', frame: 'double', move: 'none' },
+    { name: 'ナイト',   color: '#cfd8ff', c2: '#8fa2ff', grad: true,  oc: '#3a3f9e', font: 'mono',     fx: 'glow',    bgon: true,  bgc: '#0e1030', shape: 'round',  frame: 'solid',  move: 'float' }
+  ];
+  const LABELS = { countdown: '配信開始まで', until: '配信開始まで', stopwatch: '配信時間', clock: '', counter: '目標' };
+  const DECOS = [['⏰', ''], ['✨', '✨'], ['🌙', ''], ['🔥', '🔥'], ['🎮', ''], ['🐱', ''], ['🌸', '🌸'], ['⭐', ''], ['💜', ''], ['『', '』'], ['【', '】'], ['☕', '']];
+
+  let mode = 'countdown';
+  const defaults = {};
+  const val = el => (el.type === 'checkbox' ? el.checked : el.value);
+  const setVal = (el, v) => { if (el.type === 'checkbox') el.checked = !!v; else el.value = v; };
+  FIELDS.forEach(f => { defaults[f] = val($(f)); });
+
+  // ----- theme buttons -----
+  THEMES.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const shadow = t.fx === 'glow'
+      ? `0 0 4px ${t.oc}, 0 0 8px ${t.oc}`
+      : `1px 1px 0 ${t.oc}, -1px 1px 0 ${t.oc}, 1px -1px 0 ${t.oc}, -1px -1px 0 ${t.oc}`;
+    b.innerHTML = `<span style="color:${t.color};text-shadow:${shadow};background:${t.bgon ? t.bgc : '#3a3f4b'}">12:34</span>${t.name}`;
+    b.addEventListener('click', () => { LOOK.forEach(k => setVal($(k), t[k])); update(); });
+    $('themes').appendChild(b);
+  });
+
+  // ----- decoration chips -----
+  DECOS.forEach(([a, z]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = z ? `${a}…${z}` : a;
+    b.addEventListener('click', () => { $('pre').value = a; $('suf').value = z; update(); });
+    $('chips').appendChild(b);
+  });
+  const clr = document.createElement('button');
+  clr.type = 'button'; clr.textContent = '飾りなし';
+  clr.addEventListener('click', () => { $('pre').value = ''; $('suf').value = ''; update(); });
+  $('chips').appendChild(clr);
+
+  // ----- 🎲 random design -----
+  const rnd = n => Math.floor(Math.random() * n);
+  const pick = a => a[rnd(a.length)];
+  function hsl(h, s, l) {
+    h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
+    const k = n => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    const x = v => Math.round(v * 255).toString(16).padStart(2, '0');
+    return '#' + x(f(0)) + x(f(8)) + x(f(4));
+  }
+  $('dice').addEventListener('click', () => {
+    const h = rnd(360);
+    const style = pick(['bright', 'pastel', 'dark', 'neon']);
+    const fonts = ['round', 'serif', 'mono', 'dela', 'rocknroll', 'reggae', 'dot', 'hachi', 'yusei', 'train', 'kaisei', 'zenmaru', 'mplus'];
+    let c1, c2, oc, fx, bgon = Math.random() < 0.35, bgc;
+    if (style === 'bright') { c1 = hsl(h, 95, 65); c2 = hsl(h + 40, 95, 55); oc = hsl(h + 180, 70, 18); fx = 'outline'; }
+    else if (style === 'pastel') { c1 = hsl(h, 80, 88); c2 = hsl(h + 60, 80, 78); oc = hsl(h, 45, 40); fx = 'outline'; }
+    else if (style === 'dark') { c1 = hsl(h, 30, 96); c2 = hsl(h + 20, 60, 75); oc = hsl(h, 70, 25); fx = pick(['outline', 'none']); bgon = true; }
+    else { c1 = '#ffffff'; c2 = hsl(h + 30, 100, 80); oc = hsl(h, 100, 55); fx = 'glow'; }
+    bgc = hsl(h + (style === 'pastel' ? 0 : 200), 40, style === 'pastel' ? 30 : 12);
+    const look = {
+      color: c1, c2, oc, fx, bgon, bgc,
+      grad: Math.random() < 0.5,
+      font: pick(fonts),
+      shape: pick(['round', 'pill', 'square']),
+      frame: bgon ? pick(['none', 'solid', 'dashed', 'double']) : 'none',
+      move: pick(['none', 'none', 'float', 'swing', 'bounce', 'breath'])
+    };
+    LOOK.forEach(k => setVal($(k), look[k]));
+    if (Math.random() < 0.6) { const d = pick(DECOS); $('pre').value = d[0]; $('suf').value = d[1]; }
+    else { $('pre').value = ''; $('suf').value = ''; }
+    update();
+  });
+
+  // ----- URL -----
+  function buildUrl() {
+    const p = new URLSearchParams();
+    const timed = mode === 'countdown' || mode === 'until';
+    const v = id => $(id).value;
+    p.set('mode', mode);
+    if (mode === 'countdown') p.set('min', v('min') || '0');
+    if (mode === 'until') p.set('at', v('at') || '21:00');
+    if (mode === 'counter') {
+      p.set('goal', v('goal') || '0');
+      if (v('start') && v('start') !== '0') p.set('start', v('start'));
+      p.set('id', v('cid') || '1');
+    }
+    if (v('label')) p.set('label', v('label'));
+    if (timed && v('end')) p.set('end', v('end'));
+    if (mode !== 'counter' && v('tf') !== 'colon') p.set('tf', v('tf'));
+    p.set('size', v('size') || '72');
+    p.set('font', v('font'));
+    p.set('color', v('color'));
+    if ($('grad').checked) { p.set('grad', '1'); p.set('c2', v('c2')); }
+    p.set('fx', v('fx'));
+    if (v('fx') !== 'none' || v('frame') !== 'none') p.set('oc', v('oc'));
+    if ($('bgon').checked) p.set('bg', v('bgc'));
+    if (v('pre')) p.set('pre', v('pre'));
+    if (v('suf')) p.set('suf', v('suf'));
+    if (/^https?:\/\//i.test(v('img'))) {
+      p.set('img', v('img'));
+      if (v('imgpos') !== 'left') p.set('imgpos', v('imgpos'));
+      if (v('imgsize') !== '1.3') p.set('imgsize', v('imgsize'));
+    }
+    if (v('shape') !== 'round') p.set('shape', v('shape'));
+    if (v('frame') !== 'none') p.set('frame', v('frame'));
+    if (v('move') !== 'none') p.set('move', v('move'));
+    if ((timed || mode === 'counter') && $('bar').checked) p.set('bar', '1');
+    if ((timed || mode === 'counter') && v('anim') !== 'none') p.set('anim', v('anim'));
+    return base + '?' + p.toString();
+  }
+
+  function save() {
+    const s = { mode };
+    FIELDS.forEach(f => { s[f] = val($(f)); });
+    try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (_) {}
+  }
+  function load() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE) || localStorage.getItem('stm-settings-v1')); } catch (_) {}
+    if (!s) return;
+    if (s.mode) mode = s.mode;
+    FIELDS.forEach(f => { if (f in s) setVal($(f), s[f]); });
+  }
+
+  let timer = null;
+  function update() {
+    document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.mode === mode));
+    document.querySelectorAll('[data-for]').forEach(el => {
+      el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(mode));
+    });
+    $('c2').disabled = !$('grad').checked;
+    $('oc').disabled = $('fx').value === 'none' && $('frame').value === 'none';
+    const hasImg = /^https?:\/\//i.test($('img').value);
+    $('imgpos').disabled = $('imgsize').disabled = !hasImg;
+    const url = buildUrl();
+    $('url').value = url;
+    clearTimeout(timer);
+    timer = setTimeout(() => { $('frame-view').src = url; }, 250);
+    $('hint').textContent = location.protocol === 'file:'
+      ? '※ いまはパソコン内のファイルとして開いています。公開後のURLならOBSでそのまま使えます。'
+      : '';
+    save();
+  }
+
+  $('modes').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    mode = b.dataset.mode;
+    $('label').value = LABELS[mode];
+    update();
+  });
+
+  document.querySelectorAll('main input, main select').forEach(el => {
+    if (el.id === 'url') return;
+    el.addEventListener('input', update);
+    el.addEventListener('change', update);
+  });
+
+  $('reset').addEventListener('click', () => {
+    mode = 'countdown';
+    FIELDS.forEach(f => setVal($(f), defaults[f]));
+    update();
+  });
+
+  $('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('url').value);
+    } catch (_) {
+      $('url').select();
+      document.execCommand('copy');
+    }
+    $('copy').textContent = 'コピーしました';
+    setTimeout(() => { $('copy').textContent = 'URLをコピー'; }, 1500);
+  });
+
+  load();
+  update();
+})();
+</script>
+</body>
+</html>

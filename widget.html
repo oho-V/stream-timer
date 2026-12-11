@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配信ウィジェット</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; user-select: none;
+  }
+  .wrap {
+    display: inline-flex; align-items: center; gap: 0.3em;
+    padding: 0.3em 0.7em; line-height: 1.15; box-sizing: border-box;
+  }
+  .wrap.top { flex-direction: column; }
+  .wrap.right .img { order: 2; }
+  .img { width: auto; object-fit: contain; display: none; }
+  .content { display: flex; flex-direction: column; align-items: center; }
+  .label { font-size: 0.4em; opacity: 0.95; }
+  .line { display: flex; align-items: center; gap: 0.12em; white-space: nowrap; }
+  .time { display: inline-block; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; padding: 0 0.05em; }
+  .deco:empty { display: none; }
+  .bar {
+    align-self: stretch; height: 0.09em; min-height: 4px; margin-top: 0.12em;
+    border-radius: 999px; overflow: hidden;
+  }
+  .bar > div { height: 100%; width: 100%; border-radius: 999px; transition: width 0.25s linear; }
+
+  /* end-of-timer animations */
+  .blink { animation: blink 1s steps(2, start) infinite; }
+  .pulse { animation: pulse 1s ease-in-out infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+  /* always-on movement */
+  .m-float  { animation: float 3s ease-in-out infinite; }
+  .m-swing  { animation: swing 2.4s ease-in-out infinite; transform-origin: 50% 0; }
+  .m-bounce { animation: bounce 1.2s cubic-bezier(.3,0,.3,1) infinite; }
+  .m-breath { animation: breath 3s ease-in-out infinite; }
+  @keyframes float  { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.08em); } }
+  @keyframes swing  { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+  @keyframes bounce { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-0.12em); } 60% { transform: translateY(0); } }
+  @keyframes breath { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <img class="img" id="img" alt="">
+  <div class="content">
+    <div class="label" id="label"></div>
+    <div class="line"><span class="deco" id="pre"></span><span class="time" id="time">--:--</span><span class="deco" id="suf"></span></div>
+    <div class="bar" id="bar"><div id="fill"></div></div>
+  </div>
+</div>
+<script>
+(function () {
+  const p = new URLSearchParams(location.search);
+  const get = (k, d) => (p.has(k) && p.get(k) !== '' ? p.get(k) : d);
+  const isHex = v => /^#[0-9a-fA-F]{6}$/.test(v);
+  const hex = (k, d) => { const v = get(k, d); return isHex(v) ? v : d; };
+
+  const mode = get('mode', 'countdown');        // countdown | until | stopwatch | clock | counter
+  const minutes = Math.max(0, parseFloat(get('min', '5')) || 0);
+  const at = get('at', '21:00');
+  const label = get('label', '');
+  const endText = get('end', '');
+  const color = hex('color', '#ffffff');
+  const color2 = hex('c2', '#ffd1f0');
+  const grad = get('grad', '0') === '1';
+  const bg = get('bg', '');
+  const size = Math.max(10, parseInt(get('size', '72'), 10) || 72);
+  const font = get('font', 'sans');
+  const fx = get('fx', get('outline', '1') === '1' ? 'outline' : 'none'); // outline | glow | none
+  const fxColor = hex('oc', '#000000');
+  const showBar = get('bar', '0') === '1';
+  const anim = get('anim', 'none');              // none | blink | pulse
+  const pre = get('pre', '');
+  const suf = get('suf', '');
+  const tf = get('tf', 'colon');                 // colon | jp
+  const imgUrl = get('img', '');
+  const imgPos = get('imgpos', 'left');          // left | right | top
+  const imgSize = Math.min(5, Math.max(0.3, parseFloat(get('imgsize', '1.3')) || 1.3));
+  const shape = get('shape', 'round');           // round | pill | square
+  const frame = get('frame', 'none');            // none | solid | dashed | double
+  const move = get('move', 'none');              // none | float | swing | bounce | breath
+  // counter
+  const goal = Math.max(0, parseInt(get('goal', '0'), 10) || 0);
+  const startVal = parseInt(get('start', '0'), 10) || 0;
+  const counterId = get('id', '1');
+
+  // ---- fonts ----
+  const LOCAL = {
+    sans: '"Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif',
+    mono: '"Consolas", "Menlo", monospace',
+    serif: '"Noto Serif JP", "Yu Mincho", serif',
+    round: '"M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif'
+  };
+  const WEB = { // key: [family, google query, weight]
+    dela:      ['Dela Gothic One', 'Dela+Gothic+One', 400],
+    rocknroll: ['RocknRoll One', 'RocknRoll+One', 400],
+    reggae:    ['Reggae One', 'Reggae+One', 400],
+    dot:       ['DotGothic16', 'DotGothic16', 400],
+    hachi:     ['Hachi Maru Pop', 'Hachi+Maru+Pop', 400],
+    yusei:     ['Yusei Magic', 'Yusei+Magic', 400],
+    train:     ['Train One', 'Train+One', 400],
+    kaisei:    ['Kaisei Decol', 'Kaisei+Decol:wght@700', 700],
+    zenmaru:   ['Zen Maru Gothic', 'Zen+Maru+Gothic:wght@700', 700],
+    mplus:     ['M PLUS Rounded 1c', 'M+PLUS+Rounded+1c:wght@800', 800]
+  };
+
+  const wrap = document.getElementById('wrap');
+  const img = document.getElementById('img');
+  const timeEl = document.getElementById('time');
+  const labelEl = document.getElementById('label');
+  const barEl = document.getElementById('bar');
+  const fillEl = document.getElementById('fill');
+
+  let weight = 700;
+  if (WEB[font]) {
+    const [family, q, w] = WEB[font];
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = `https://fonts.googleapis.com/css2?family=${q}&display=swap`;
+    document.head.appendChild(link);
+    wrap.style.fontFamily = `"${family}", ${LOCAL.sans}`;
+    weight = w;
+  } else {
+    wrap.style.fontFamily = LOCAL[font] || LOCAL.sans;
+  }
+  timeEl.style.fontWeight = weight;
+
+  // ---- box ----
+  wrap.style.fontSize = size + 'px';
+  if (isHex(bg)) wrap.style.background = bg;
+  wrap.style.borderRadius = shape === 'pill' ? '999px' : shape === 'square' ? '0' : '0.3em';
+  if (frame !== 'none') {
+    const bw = Math.max(2, Math.round(size / (frame === 'double' ? 14 : 24)));
+    wrap.style.border = `${bw}px ${frame} ${fxColor === '#000000' && !isHex(bg) ? color : fxColor}`;
+  }
+  if (move !== 'none') wrap.classList.add('m-' + move);
+
+  // ---- image (the streamer's own icon / logo) ----
+  if (/^https?:\/\//i.test(imgUrl)) {
+    img.src = imgUrl;
+    img.style.height = imgSize + 'em';
+    img.style.display = 'block';
+    img.onerror = () => { img.style.display = 'none'; };
+    if (imgPos === 'right' || imgPos === 'top') wrap.classList.add(imgPos);
+  }
+
+  // ---- text colour & effects ----
+  function paint(el) {
+    const o = Math.max(1, Math.round(size / 24));
+    if (grad) {
+      el.style.backgroundImage = `linear-gradient(180deg, ${color} 15%, ${color2} 85%)`;
+      el.style.webkitBackgroundClip = 'text';
+      el.style.backgroundClip = 'text';
+      el.style.color = 'transparent';
+      if (fx === 'outline') {
+        const d = Math.max(1, Math.round(o * 0.8));
+        el.style.filter =
+          `drop-shadow(${d}px 0 0 ${fxColor}) drop-shadow(-${d}px 0 0 ${fxColor}) ` +
+          `drop-shadow(0 ${d}px 0 ${fxColor}) drop-shadow(0 -${d}px 0 ${fxColor})`;
+      } else if (fx === 'glow') {
+        el.style.filter = `drop-shadow(0 0 ${size / 14}px ${fxColor}) drop-shadow(0 0 ${size / 6}px ${fxColor})`;
+      }
+    } else {
+      el.style.color = color;
+      if (fx === 'outline') {
+        el.style.textShadow =
+          `${o}px ${o}px 0 ${fxColor}, -${o}px ${o}px 0 ${fxColor}, ` +
+          `${o}px -${o}px 0 ${fxColor}, -${o}px -${o}px 0 ${fxColor}`;
+      } else if (fx === 'glow') {
+        el.style.textShadow =
+          `0 0 ${size / 16}px ${fxColor}, 0 0 ${size / 6}px ${fxColor}, 0 0 ${size / 3}px ${fxColor}`;
+      }
+    }
+  }
+  paint(timeEl);
+  paint(labelEl);
+  // decorations keep their own (emoji) colours, outside the gradient
+  ['pre', 'suf'].forEach(id => {
+    const el = document.getElementById(id);
+    el.textContent = id === 'pre' ? pre : suf;
+    el.style.color = color;
+  });
+
+  labelEl.textContent = label;
+  labelEl.style.display = label ? '' : 'none';
+
+  const barUsable = showBar && (mode === 'countdown' || mode === 'until' || (mode === 'counter' && goal > 0));
+  barEl.style.display = barUsable ? '' : 'none';
+  if (barUsable) {
+    barEl.style.background = color + '40';
+    fillEl.style.background = grad ? `linear-gradient(90deg, ${color}, ${color2})` : color;
+    if (fx === 'glow') fillEl.style.boxShadow = `0 0 ${size / 8}px ${fxColor}`;
+    else if (fx === 'outline') barEl.style.boxShadow = `0 0 0 2px ${fxColor}`;
+  }
+  const setBar = r => { fillEl.style.width = (Math.min(1, Math.max(0, r)) * 100) + '%'; };
+
+  let animOn = false;
+  function setDone(done) {
+    if (done === animOn || anim === 'none') return;
+    animOn = done;
+    timeEl.classList.toggle(anim, done);
+  }
+
+  const show = text => { timeEl.textContent = text; };
+  const pad = n => String(n).padStart(2, '0');
+  function fmt(totalSec) {
+    totalSec = Math.max(0, Math.floor(totalSec));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (tf === 'jp') {
+      if (h > 0) return `${h}時間${pad(m)}分${pad(s)}秒`;
+      if (m > 0) return `${m}分${pad(s)}秒`;
+      return `${s}秒`;
+    }
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  // ---- Counter mode ----
+  if (mode === 'counter') {
+    const key = 'stm-counter-' + counterId;
+    let count;
+    try { count = localStorage.getItem(key); } catch (_) { count = null; }
+    count = count === null ? startVal : parseInt(count, 10) || 0;
+
+    const render = () => {
+      show(goal > 0 ? `${count} / ${goal}` : String(count));
+      if (barUsable) setBar(count / goal);
+      setDone(goal > 0 && count >= goal);
+      try { localStorage.setItem(key, String(count)); } catch (_) {}
+    };
+    const change = d => { count += d; render(); };
+
+    document.addEventListener('click', () => change(1));
+    document.addEventListener('contextmenu', e => { e.preventDefault(); change(-1); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=' || e.key === ' ') change(1);
+      else if (e.key === 'ArrowDown' || e.key === '-') change(-1);
+      else if (e.key === 'r' || e.key === 'R') { count = startVal; render(); }
+    });
+    render();
+    return;
+  }
+
+  // ---- Time modes ----
+  const start = Date.now();
+  let target = null;
+  if (mode === 'countdown') {
+    target = start + minutes * 60 * 1000;
+  } else if (mode === 'until') {
+    const [hh, mm] = at.split(':').map(Number);
+    const t = new Date();
+    t.setHours(hh || 0, mm || 0, 0, 0);
+    if (t.getTime() <= Date.now()) t.setDate(t.getDate() + 1);
+    target = t.getTime();
+  }
+  const total = target ? Math.max(1, target - start) : 1;
+
+  function tick() {
+    const now = Date.now();
+    if (mode === 'clock') {
+      const d = new Date();
+      show(tf === 'jp'
+        ? `${d.getHours()}時${pad(d.getMinutes())}分${pad(d.getSeconds())}秒`
+        : `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`);
+    } else if (mode === 'stopwatch') {
+      show(fmt((now - start) / 1000));
+    } else {
+      const left = Math.ceil((target - now) / 1000);
+      const done = left <= 0;
+      if (done && endText) timeEl.textContent = endText; else show(fmt(left));
+      if (barUsable) setBar((target - now) / total);
+      setDone(done);
+    }
+  }
+  tick();
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>
